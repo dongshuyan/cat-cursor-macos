@@ -2,6 +2,8 @@
 
 Your Mac's pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny.
 
+This repository is a public fork of [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor). The original project and its authors remain credited to brocketdesign.
+
 ![Characters running and talking](docs/demo.gif)
 
 **[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel · [Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
