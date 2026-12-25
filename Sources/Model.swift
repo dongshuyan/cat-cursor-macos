@@ -3,6 +3,8 @@ import Combine
 import ServiceManagement
 
 final class Model: ObservableObject {
+    static let defaultLocateDelay = 0.6
+    static let locateDelayRange = 0.1...1.0
     /// Tests set CATCURSOR_DIR and get their own settings, so they never touch the real ones.
     private let d = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.catcursor.test")!
     private let file = Store.folder.appendingPathComponent("styles.json")
@@ -11,6 +13,7 @@ final class Model: ObservableObject {
     @Published var enabled: Bool { didSet { d.set(enabled, forKey: "enabled"); onToggle?(enabled) } }
     @Published var size: Double { didSet { d.set(size, forKey: "size") } }
     @Published var opacity: Double { didSet { d.set(opacity, forKey: "opacity") } }
+    @Published var locateDelay: Double { didSet { d.set(locateDelay, forKey: "locateDelay") } }
     @Published var hidePointer: Bool { didSet { d.set(hidePointer, forKey: "hidePointer") } }
     @Published var showDot: Bool { didSet { d.set(showDot, forKey: "showDot") } }
     @Published var hideTyping: Bool { didSet { d.set(hideTyping, forKey: "hideTyping") } }
@@ -22,9 +25,9 @@ final class Model: ObservableObject {
     private var saving: DispatchWorkItem?
 
     init() {
-        d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5])
+        d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "locateDelay": Self.defaultLocateDelay, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5])
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
-        size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
+        size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity"); locateDelay = d.double(forKey: "locateDelay")
         hidePointer = d.bool(forKey: "hidePointer"); showDot = d.bool(forKey: "showDot"); hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
         sounds = d.bool(forKey: "sounds"); soundVolume = d.double(forKey: "soundVolume")
         if let x = try? Data(contentsOf: file) {

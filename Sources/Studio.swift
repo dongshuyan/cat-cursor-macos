@@ -203,6 +203,15 @@ struct CursorSettings: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack { Text("Size").frame(width: 60, alignment: .leading); Slider(value: $model.size, in: 36...150).accessibilityLabel("Size") }
             HStack { Text("Opacity").frame(width: 60, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1).accessibilityLabel("Opacity") }
+            HStack {
+                Text("Shake delay").frame(width: 60, alignment: .leading)
+                Slider(value: $model.locateDelay, in: Model.locateDelayRange, step: 0.05).accessibilityLabel("Shake magnification delay")
+                Text("\(model.locateDelay, specifier: "%.2f") s").monospacedDigit().frame(width: 42, alignment: .trailing)
+            }
+            HStack {
+                Spacer()
+                Button("Restore default") { model.locateDelay = Model.defaultLocateDelay }
+            }
             Divider()
             Toggle("Hide the normal arrow", isOn: $model.hidePointer)
             Toggle("Show a dot where you click", isOn: $model.showDot).disabled(!model.hidePointer)

@@ -74,6 +74,7 @@ final class Overlay: NSObject {
     private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
     private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
     private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
+    private var motionDistance: CGFloat = 0, motionEvents = 0, lastMotionPoint: CGPoint?
     private var arrowSig = "", glyphSig = ""
     let yarn = Yarn()
     /// Self-test only: replaces the real mouse.
@@ -102,6 +103,9 @@ final class Overlay: NSObject {
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
+        let onMove: (NSEvent) -> Void = { [weak self] e in self?.recordMouseMove(e) }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: onMove) { monitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { onMove($0); return $0 }) { monitors.append(l) }
         let nc = NSWorkspace.shared.notificationCenter
         observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
                      nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
@@ -112,6 +116,7 @@ final class Overlay: NSObject {
         running = false; link?.invalidate(); link = nil
         monitors.forEach(NSEvent.removeMonitor); monitors = []
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); observers = []
+        motionDistance = 0; motionEvents = 0; lastMotionPoint = nil
         win.orderOut(nil); dotWin.orderOut(nil); yarn.remove(); SystemPointer.show()
     }
     private func makeLink() {
@@ -127,12 +132,23 @@ final class Overlay: NSObject {
 
     private func sample() -> MouseSample {
         var m = MouseSample(); m.p = NSEvent.mouseLocation
+        m.motionDistance = motionDistance; m.motionEvents = motionEvents
+        motionDistance = 0; motionEvents = 0
         let b = NSEvent.pressedMouseButtons; m.left = b & 1 != 0; m.right = b & 2 != 0; m.other = b & 4 != 0
         let c = readCounts()
         m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
         m.scroll = scroll; scroll = 0; m.volume = volumeEvent; volumeEvent = nil
         m.busy = CACurrentMediaTime() < busyUntil; m.small = menuOpen
         return m
+    }
+
+    private func recordMouseMove(_ e: NSEvent) {
+        guard let p = e.cgEvent?.location else { return }
+        if let previous = lastMotionPoint {
+            motionDistance += hypot(p.x - previous.x, p.y - previous.y)
+        }
+        lastMotionPoint = p
+        motionEvents += 1
     }
 
     /// Things that only need checking a few times a second.
@@ -168,6 +184,7 @@ final class Overlay: NSObject {
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps
+        follower.locateDelay = model.locateDelay
         let wasP = follower.pos
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
