@@ -43,6 +43,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func menuNeedsUpdate(_ m: NSMenu) {
         m.removeAllItems()
         func add(_ t: String, _ a: Selector, _ on: Bool = false, key: String = "") { let i = NSMenuItem(title: t, action: a, keyEquivalent: key); i.target = self; i.state = on ? .on : .off; m.addItem(i) }
+        let normal = NSMenuItem(title: "普通鼠标", action: #selector(normalMouse), keyEquivalent: "")
+        normal.target = self; normal.state = model.enabled ? .off : .on; m.addItem(normal)
         let t = NSMenuItem(title: model.enabled ? "Turn Off" : "Turn On", action: #selector(toggle), keyEquivalent: "c"); t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
         m.addItem(.separator())
         let styles = NSMenuItem(title: "Style", action: nil, keyEquivalent: ""), sub = NSMenu()
@@ -57,8 +59,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         m.autoenablesItems = false
     }
     @objc func toggle() { model.enabled.toggle() }
+    @objc func normalMouse() { model.enabled = false }
     @objc func toggleSounds() { model.sounds.toggle(); model.sound(.meow) }
-    @objc func pick(_ i: NSMenuItem) { if let s = i.representedObject as? String { model.selected = s } }
+    @objc func pick(_ i: NSMenuItem) { if let s = i.representedObject as? String { model.selected = s; if !model.enabled { model.enabled = true } } }
     @objc func yarn() { overlay.yarn.present ? overlay.yarn.remove() : overlay.yarn.toss(from: NSEvent.mouseLocation) }
     @objc func quit() { NSApp.terminate(nil) }
 
@@ -87,6 +90,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 }
 
 let args = CommandLine.arguments
+if let i = args.firstIndex(of: "--gpuprobe"), args.count > i + 1 { SelfTest.gpuProbe(args[i + 1]); exit(0) }
+if args.contains("--fallbacktest") { exit(SelfTest.fallbackTest() ? 0 : 1) }
+if args.contains("--palettefallbacktest") { exit(SelfTest.paletteFallbackTest() ? 0 : 1) }
+if let i = args.firstIndex(of: "--morphdetail"), args.count > i + 1 { SelfTest.morphDetail(args[i + 1]); exit(0) }
+if let i = args.firstIndex(of: "--morphtimeline"), args.count > i + 1 { SelfTest.morphTimeline(args[i + 1]); exit(0) }
+if let i = args.firstIndex(of: "--tigercov"), args.count > i + 1 { SelfTest.tigerCoverage(args[i + 1]); exit(0) }
+if let i = args.firstIndex(of: "--tigeractions"), args.count > i + 1 { SelfTest.tigerActions(args[i + 1]); exit(0) }
+if let i = args.firstIndex(of: "--morphcov"), args.count > i + 1 { SelfTest.morphCoverage(args[i + 1]); exit(0) }
+if let i = args.firstIndex(of: "--morphstage"), args.count > i + 3 { SelfTest.morphSingle(Float(args[i + 1])!, Float(args[i + 2])!, args[i + 3]); exit(0) }
+if let i = args.firstIndex(of: "--morphsheet"), args.count > i + 1 { SelfTest.morphSheet(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--icon"), args.count > i + 2 { if let g = Still.appIcon(Style.builtins[0], px: Int(args[i + 1])!) { Still.png(g, args[i + 2]) }; exit(0) }
 if args.contains("--logictest") { exit(SelfTest.logic() ? 0 : 1) }

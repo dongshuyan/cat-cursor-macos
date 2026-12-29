@@ -96,6 +96,7 @@ final class Overlay: NSObject {
     func start() {
         guard !running else { return }
         running = true; before = 0
+        follower.resetForRestart()
         counts = readCounts(); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
         volume = SystemVolume.read(); arrowSig = Self.signature(NSCursor.arrow)
         follower.jump(to: CGPoint(x: NSEvent.mouseLocation.x + 60, y: NSEvent.mouseLocation.y + 30))
@@ -184,6 +185,7 @@ final class Overlay: NSObject {
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps
+        follower.evolutionEnabled = model.current.animal == .cat && Renderer.shared.tigerAssetsAvailable(for: model.current.tigerPalette)
         follower.locateDelay = model.locateDelay
         let wasP = follower.pos
         follower.step(dt, m)
@@ -203,7 +205,10 @@ final class Overlay: NSObject {
                                  baseScale: k * follower.shrink, locateScale: follower.locateScale)
         if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
         else if o != win.frame.origin { win.setFrameOrigin(o) }
-        cat.render(follower.anim, model.current)
+        let baseScale = max(0.001, k * follower.shrink)
+        let livePawAnchor = V2(originU.x + Float(follower.pawOffset.x / baseScale),
+                               originU.y + Float(follower.pawOffset.y / baseScale))
+        cat.render(follower.anim, model.current, evolution: Float(follower.evolutionProgress), pawAnchor: livePawAnchor, morphHeading: follower.evolutionHeading, tigerMirror: follower.tigerMirrorBlend)
 
         let showDot = model.showDot && model.hidePointer && !typingHidden
         dotWin.alphaValue = showDot ? 1 : 0
@@ -211,7 +216,7 @@ final class Overlay: NSObject {
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
         // Napping costs next to nothing: drop the frame rate when little is happening.
-        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
+        let quiet = follower.idle > 1.5 && follower.locateScale < 1.01 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
         let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
         if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
     }
