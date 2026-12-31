@@ -136,8 +136,15 @@ struct Studio: View {
             ScrollViewReader { sc in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        Button { model.restoreNormalMouse() } label: {
+                            VStack(spacing: 2) {
+                                Image(nsImage: NSCursor.arrow.image).resizable().aspectRatio(contentMode: .fit).frame(width: 78, height: 72)
+                                Text("普通鼠标").font(.system(size: 11, weight: model.enabled ? .regular : .bold)).lineLimit(1).frame(width: 78)
+                            }.padding(.vertical, 6).padding(.horizontal, 4)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(model.enabled ? card : gold.opacity(0.45))).contentShape(Rectangle())
+                        }.buttonStyle(.plain).id("normal-mouse").accessibilityLabel("Normal mouse").accessibilityAddTraits(model.enabled ? [] : [.isSelected])
                         ForEach(model.custom.reversed() + Style.builtins) { s in
-                            Button { model.selected = s.id } label: {
+                            Button { model.selectStyle(s.id) } label: {
                                 VStack(spacing: 2) {
                                     Image(nsImage: Thumbs.image(s)).frame(width: 78, height: 72)
                                     Text(s.name).font(.system(size: 11, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 78)
@@ -209,8 +216,13 @@ struct CursorSettings: View {
                 Text("\(model.locateDelay, specifier: "%.2f") s").monospacedDigit().frame(width: 42, alignment: .trailing)
             }
             HStack {
+                Text("Hold after shake").frame(width: 104, alignment: .leading)
+                Slider(value: $model.locateHoldDuration, in: Model.locateHoldDurationRange, step: 1).accessibilityLabel("Hold enlarged cursor after shake")
+                Text("\(model.locateHoldDuration, specifier: "%.0f") s").monospacedDigit().frame(width: 42, alignment: .trailing)
+            }
+            HStack {
                 Spacer()
-                Button("Restore default") { model.locateDelay = Model.defaultLocateDelay }
+                Button("Restore shake defaults") { model.locateDelay = Model.defaultLocateDelay; model.locateHoldDuration = Model.defaultLocateHoldDuration }
             }
             Divider()
             Toggle("Hide the normal arrow", isOn: $model.hidePointer)

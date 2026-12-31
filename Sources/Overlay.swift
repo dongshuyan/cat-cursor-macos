@@ -187,6 +187,7 @@ final class Overlay: NSObject {
         follower.size = k; follower.allowSleep = model.naps
         follower.evolutionEnabled = model.current.animal == .cat && Renderer.shared.tigerAssetsAvailable(for: model.current.tigerPalette)
         follower.locateDelay = model.locateDelay
+        follower.locateHoldDuration = model.locateHoldDuration
         let wasP = follower.pos
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }

@@ -59,9 +59,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         m.autoenablesItems = false
     }
     @objc func toggle() { model.enabled.toggle() }
-    @objc func normalMouse() { model.enabled = false }
+    @objc func normalMouse() { model.restoreNormalMouse() }
     @objc func toggleSounds() { model.sounds.toggle(); model.sound(.meow) }
-    @objc func pick(_ i: NSMenuItem) { if let s = i.representedObject as? String { model.selected = s; if !model.enabled { model.enabled = true } } }
+    @objc func pick(_ i: NSMenuItem) { if let s = i.representedObject as? String { model.selectStyle(s) } }
     @objc func yarn() { overlay.yarn.present ? overlay.yarn.remove() : overlay.yarn.toss(from: NSEvent.mouseLocation) }
     @objc func quit() { NSApp.terminate(nil) }
 

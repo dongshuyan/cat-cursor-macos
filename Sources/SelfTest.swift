@@ -100,6 +100,7 @@ enum SelfTest {
         var ok = true
         func check(_ n: String, _ b: Bool, _ note: String = "") { print(b ? "PASS" : "FAIL", n, note); ok = ok && b }
         check("default locate delay is 0.6 seconds", Model.defaultLocateDelay == 0.6)
+        check("default locate hold is 2 seconds", Model.defaultLocateHoldDuration == 2 && Model.locateHoldDurationRange.lowerBound == 1 && Model.locateHoldDurationRange.upperBound == 10)
         func run(_ secs: Double, _ f: Follower, _ g: (Double, Int) -> MouseSample) -> Set<Act> { var s = Set<Act>(); for i in 0..<Int(secs * 60) { f.step(1 / 60, g(Double(i) / 60, i)); s.insert(f.anim.act) }; return s }
         func peakLocate(_ secs: Double, _ f: Follower, _ g: (Double, Int) -> MouseSample) -> CGFloat {
             var peak: CGFloat = 1
@@ -149,7 +150,39 @@ enum SelfTest {
         f = fresh(); let gentleLocate = peakLocate(1.6, f) { t, _ in at(500 + 35 * CGFloat(sin(t * 2 * .pi * 3)), 500) }; check("gentle shake magnifies", gentleLocate > 1.05 && gentleLocate <= 2.05, "peak \(gentleLocate)")
         f = fresh(); let hardLocate = peakLocate(1.6, f) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }; check("hard shake magnifies", hardLocate > 1.05 && hardLocate <= 2.05, "peak \(hardLocate)")
         f = fresh(); _ = peakLocate(1.2, f) { t, _ in at(500 + 150 * t, 500) }; check("straight movement does not magnify", f.locateScale < 1.05, "scale \(f.locateScale)")
-        f = fresh(); _ = peakLocate(1.6, f) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }; _ = run(1.5, f) { _, _ in at(500, 500) }; check("magnification settles", f.locateScale < 1.02, "scale \(f.locateScale)")
+        f = fresh()
+        let shakeEndX = 500 + 150 * CGFloat(sin((95.0 / 60.0) * 2 * .pi * 4))
+        _ = peakLocate(1.6, f) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }
+        let firstHold = traceLocate(1.6, f) { _, _ in at(shakeEndX, 500) }
+        check("magnification holds at its enlarged size after fast motion stops", (firstHold.min() ?? 0) > 1.85 && f.locateHoldRemaining > 0, "min \(firstHold.min() ?? 0), remaining \(f.locateHoldRemaining), activity \(f.locateHoldActivity)")
+        let settledAfterHold = traceLocate(1.8, f) { _, _ in at(shakeEndX, 500) }
+        check("magnification settles after the default hold", (settledAfterHold.last ?? 2) < 1.05 && f.locateHoldRemaining == 0, "scale \(settledAfterHold.last ?? 0), remaining \(f.locateHoldRemaining)")
+        f = fresh(); f.locateHoldDuration = 1
+        _ = peakLocate(1.6, f) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }
+        let shortHold = traceLocate(0.8, f) { _, _ in at(shakeEndX, 500) }
+        check("one second hold setting is respected", (shortHold.min() ?? 0) > 1.85 && f.locateHoldRemaining > 0, "min \(shortHold.min() ?? 0), remaining \(f.locateHoldRemaining)")
+        _ = traceLocate(0.9, f) { _, _ in at(shakeEndX, 500) }
+        check("one second hold timer eventually expires", f.locateHoldRemaining == 0, "remaining \(f.locateHoldRemaining)")
+        _ = traceLocate(0.8, f) { _, _ in at(shakeEndX, 500) }
+        check("one second hold starts recovery", f.locateScale < 1.05, "scale \(f.locateScale)")
+        f = fresh(); f.locateHoldDuration = 10
+        _ = peakLocate(1.6, f) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }
+        _ = traceLocate(3.0, f) { _, _ in at(shakeEndX, 500) }
+        check("ten second hold setting remains active", f.locateHoldRemaining > 6.0 && f.locateScale > 1.5, "scale \(f.locateScale), remaining \(f.locateHoldRemaining)")
+        f = fresh()
+        _ = peakLocate(1.6, f) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }
+        _ = traceLocate(0.8, f) { _, _ in at(shakeEndX, 500) }
+        let resumedEndX = shakeEndX + 550
+        _ = traceLocate(0.20, f) { t, _ in at(shakeEndX + 3000 * CGFloat(t), 500) }
+        _ = traceLocate(1.6, f) { _, _ in at(resumedEndX, 500) }
+        check("new fast motion restarts the hold window", f.locateHoldRemaining > 0, "remaining \(f.locateHoldRemaining)")
+        f = fresh()
+        _ = peakLocate(1.6, f) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }
+        _ = traceLocate(0.5, f) { _, _ in at(shakeEndX, 500) }
+        var click = at(shakeEndX, 500); click.leftClicks = 1; f.step(1 / 60, click)
+        check("click cancels the hold immediately", f.locateHoldRemaining == 0, "remaining \(f.locateHoldRemaining)")
+        _ = run(0.6, f) { _, _ in at(shakeEndX, 500) }
+        check("click cancellation starts recovery", f.locateScale < 1.2, "scale \(f.locateScale)")
         f = fresh(); let circleLocate = traceLocate(3, f) { t, _ in at(500 + 120 * CGFloat(cos(t * 4 * .pi)), 500 + 120 * CGFloat(sin(t * 4 * .pi))) }; check("circular shake holds magnification", (circleLocate.suffix(60).min() ?? 0) > 1.85, "min \(circleLocate.suffix(60).min() ?? 0)")
         f = fresh(); let slowCircleLocate = traceLocate(3, f) { t, _ in at(500 + 120 * CGFloat(cos(t * 3 * .pi)), 500 + 120 * CGFloat(sin(t * 3 * .pi))) }; check("slow circular shake holds magnification", (slowCircleLocate.suffix(60).min() ?? 0) > 1.7, "min \(slowCircleLocate.suffix(60).min() ?? 0)")
         f = fresh(); let mediumLocate = traceLocate(3, f) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 2.5)), 500) }; check("medium back and forth holds magnification", (mediumLocate.suffix(60).min() ?? 0) > 1.85, "min \(mediumLocate.suffix(60).min() ?? 0)")
@@ -376,7 +409,7 @@ enum SelfTest {
         let lockedHeading = f.evolutionHeading
         _ = run(0.1, f) { t, _ in at(500 + 150 * CGFloat(cos(t * 2 * .pi * 5)), 500 + 150 * CGFloat(sin(t * 2 * .pi * 5))) }
         check("tiger morph locks its mirror direction", lockedHeading != nil && f.evolutionHeading != nil && abs(wrapAngle(f.evolutionHeading! - lockedHeading!)) < 0.001, "before \(String(describing: lockedHeading)) after \(String(describing: f.evolutionHeading))")
-        _ = run(1.5, f) { _, _ in at(500, 500) }
+        _ = run(4.0, f) { _, _ in at(500, 500) }
         check("tiger completion releases its heading lock", f.evolutionHeading == nil, "heading \(String(describing: f.evolutionHeading))")
         check("tiger morph recovers with locate", f.evolutionProgress < 0.05, "progress \(f.evolutionProgress)")
         // A sudden direction change after the tiger is visible must hand the
@@ -400,7 +433,8 @@ enum SelfTest {
             let visualHeading = f.evolutionHeading ?? f.anim.heading + f.anim.spin
             if f.anim.act == .purr || f.anim.act == .fall {
                 sawPurrRecovery = true
-                maxPurrRecoveryHeadingStep = max(maxPurrRecoveryHeadingStep, abs(wrapAngle(visualHeading - previousVisualHeading)))
+                let step = abs(wrapAngle(visualHeading - previousVisualHeading))
+                maxPurrRecoveryHeadingStep = max(maxPurrRecoveryHeadingStep, step)
             }
             previousVisualHeading = visualHeading
         }
@@ -436,6 +470,7 @@ enum SelfTest {
         // A fully evolved tiger should expose both locomotion bands even though
         // the underlying procedural cat act may remain in its own hysteresis.
         f = fresh(); _ = run(1.6, f) { t, _ in at(500 + 500 * t, 500) }
+        let slowDragStartProgress = f.evolutionProgress
         var tigerClips: Set<Act> = []
         for i in 0..<90 {
             f.step(1 / 60, at(1300 + 250 * Double(i) / 60, 500)); tigerClips.insert(f.anim.tigerAct)
@@ -446,13 +481,13 @@ enum SelfTest {
         check("tiger exposes walk and run bands", tigerClips.contains(.walk) && tigerClips.contains(.run), tigerClips.map(\.rawValue).sorted().joined(separator: ","))
         f = fresh(); _ = run(1.6, f) { t, _ in at(500 + 500 * t, 500) }
         var dragSlow = at(1300, 500); dragSlow.left = true; dragSlow.leftClicks = 1; f.step(1 / 60, dragSlow)
-        var dragSeen = false, dragStayed = true
+        var dragSeen = false, dragStayed = true, minAfterDragProgress: CGFloat = 1, firstDragFrame = -1
         for i in 0..<180 {
             dragSlow.leftClicks = 0; dragSlow.p = CGPoint(x: 1300 + CGFloat(i + 1), y: 500); f.step(1 / 60, dragSlow)
-            if f.anim.tigerAct == .drag { dragSeen = true }
-            if dragSeen { dragStayed = dragStayed && f.anim.tigerAct == .drag && f.evolutionProgress > 0.98 }
+            if f.anim.tigerAct == .drag { if !dragSeen { firstDragFrame = i }; dragSeen = true }
+            if dragSeen { minAfterDragProgress = min(minAfterDragProgress, f.evolutionProgress); dragStayed = dragStayed && f.anim.tigerAct == .drag }
         }
-        check("slow tiger drag stays latched", dragSeen && dragStayed, "progress \(f.evolutionProgress) clip \(f.anim.tigerAct.rawValue)")
+        check("slow tiger drag stays latched", dragSeen && dragStayed && minAfterDragProgress > 0.88 && f.evolutionProgress > 0.98, "start \(slowDragStartProgress), progress \(f.evolutionProgress) clip \(f.anim.tigerAct.rawValue), first \(firstDragFrame), minProgress \(minAfterDragProgress)")
         let dragProgressBeforeRelease = f.evolutionProgress
         dragSlow.left = false; f.step(1 / 60, dragSlow)
         check("tiger drag releases after button up", dragProgressBeforeRelease > 0.98 && (f.evolutionProgress < dragProgressBeforeRelease || f.anim.tigerAct != .drag))
@@ -519,15 +554,21 @@ enum SelfTest {
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
-            let q = Model(), was = (q.sounds, q.soundVolume, q.locateDelay); q.sounds = false; q.soundVolume = 0.3; q.locateDelay = 0.55
+            let q = Model(), was = (q.sounds, q.soundVolume, q.locateDelay, q.locateHoldDuration, q.enabled, q.selected); q.sounds = false; q.soundVolume = 0.3; q.locateDelay = 0.55; q.locateHoldDuration = 7
             check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); q.sounds = was.0; q.soundVolume = was.1
             check("locate delay is remembered", Model().locateDelay == 0.55)
+            check("locate hold setting is remembered", Model().locateHoldDuration == 7)
             q.locateDelay = Model.defaultLocateDelay
+            q.locateHoldDuration = Model.defaultLocateHoldDuration
             check("locate delay restores its default", Model().locateDelay == Model.defaultLocateDelay)
+            check("locate hold restores its default", Model().locateHoldDuration == Model.defaultLocateHoldDuration)
+            q.restoreNormalMouse(); check("normal mouse disables Cat Cursor", !q.enabled)
+            q.selectStyle("midnight"); check("selecting a skin enables Cat Cursor", q.enabled && q.selected == "midnight")
             let a = Model(); a.selected = "marmalade"; a.edit { $0.fur = "3366FF" }; a.edit { $0.name = "Blue" }
             check("editing a built-in makes one copy", a.custom.count == 1 && a.current.name == "Blue" && Style.builtins[1].fur == "F08C2E")
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
             b.remove(b.current); check("delete falls back to Midnight", b.custom.isEmpty && b.current.id == "midnight")
+            q.sounds = was.0; q.soundVolume = was.1; q.locateDelay = was.2; q.locateHoldDuration = was.3; q.enabled = was.4; q.selected = was.5
         }
         return ok
     }
